@@ -125,6 +125,10 @@ export type OSMFeaturesParams = OSMFeaturesLayer & {
   disableBudgetWarning?: boolean;
   /** When true, include `properties.centroid` on non-point features. Omit for the API default (false). */
   centroid?: boolean;
+  /** When false, drop way `properties.node_ids` (ordered OSM node IDs). Omit for the API default (true). */
+  nodeIds?: boolean;
+  /** When false, drop relation `properties.members` (`{type, ref, role}`). Omit for the API default (true). */
+  members?: boolean;
   /** When true, clip returned geometry to the requested bbox. Omit for the API default (false). */
   clipGeometry?: boolean;
   /** Accept media type. Default application/geo+json; other types put bytes in ``data``. */
@@ -920,6 +924,8 @@ type RawQueryParams = {
   /** Density grid cell size in degrees. */
   cellDeg?: number;
   centroid?: boolean;
+  nodeIds?: boolean;
+  members?: boolean;
   clipGeometry?: boolean;
   accept?: string;
   type?: string;
@@ -975,6 +981,12 @@ function buildFeaturesQuery(params: RawQueryParams): URLSearchParams {
   }
   if (params.centroid) {
     query.set('centroid', String(params.centroid));
+  }
+  if (params.nodeIds != null) {
+    query.set('node_ids', String(params.nodeIds));
+  }
+  if (params.members != null) {
+    query.set('members', String(params.members));
   }
   if (params.clipGeometry != null) {
     query.set('clipGeometry', String(params.clipGeometry));
@@ -1313,6 +1325,8 @@ export class OSMFeatures {
       maxAreaM2: optionalNumber(q, 'max_area_m2'),
       disableBudgetWarning: optionalBoolean(q, 'disable_budget_warning'),
       centroid: optionalBoolean(q, 'centroid'),
+      nodeIds: optionalBoolean(q, 'node_ids') ?? optionalBoolean(q, 'nodeIds'),
+      members: optionalBoolean(q, 'members'),
       clipGeometry: optionalBoolean(q, 'clipGeometry') ?? optionalBoolean(q, 'clip_geometry'),
       accept: optionalString(q, 'accept'),
       autoSplit: optionalBoolean(q, 'auto_split') ?? optionalBoolean(q, 'autoSplit'),
@@ -1628,6 +1642,8 @@ export class OSMFeatures {
       maxAreaM2,
       disableBudgetWarning,
       centroid,
+      nodeIds,
+      members,
       clipGeometry,
       accept,
       bboxTiles = 1,
@@ -1660,6 +1676,8 @@ export class OSMFeatures {
       minAreaM2,
       maxAreaM2,
       centroid,
+      nodeIds,
+      members,
       clipGeometry,
       accept,
     };

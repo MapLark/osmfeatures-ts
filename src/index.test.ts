@@ -253,6 +253,8 @@ async function main(): Promise<void> {
     disable_budget_warning: 'true',
     centroid: 'true',
     clipGeometry: 'true',
+    node_ids: 'false',
+    members: 'false',
   }, buildingsLayer);
   assert.equal(minAreaRequest.minAreaM2, 250);
   assert.equal(minAreaRequest.centroid, true);
@@ -275,6 +277,8 @@ async function main(): Promise<void> {
   assert.equal(minAreaUrls[0]?.searchParams.get('disable_budget_warning'), null);
   assert.equal(minAreaUrls[0]?.searchParams.get('centroid'), 'true');
   assert.equal(minAreaUrls[0]?.searchParams.get('clipGeometry'), 'true');
+  assert.equal(minAreaUrls[0]?.searchParams.get('node_ids'), 'false');
+  assert.equal(minAreaUrls[0]?.searchParams.get('members'), 'false');
 
   const radiusFromLayer = osmFeatures.resolveRequest({
     location: '59.33,18.06',

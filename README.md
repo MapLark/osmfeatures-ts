@@ -116,6 +116,8 @@ Geometric filters such specific OSM element type, min length, or including centr
 | `wayShape`   | `line | polygon | all` | `all`   | Geometry class for ways and relations. `shape` is a deprecated alias.                   |
 | `centroid`   | `boolean`              | `false` | When `true`, include a centroid on non-point features.                                  |
 | `clipGeometry` | `boolean`            | `false` | When `true`, clip returned geometry to the requested `bbox`. Omit or `false` for full geometry. |
+| `nodeIds`    | `boolean`              | `true`  | Ways include `properties.node_ids`, their OSM node IDs in order (a closed way repeats the first ID). `false` drops them for smaller, cheaper responses. |
+| `members`    | `boolean`              | `true`  | Relations include `properties.members`, their OSM members in order as `{type, ref, role}` (like Overpass `out body`). `false` drops them for smaller, cheaper responses. |
 | `minLengthM` | `number`               |         | Minimum length in metres (lines).                                                       |
 | `maxLengthM` | `number`               |         | Maximum length in metres (lines).                                                       |
 | `minAreaM2`  | `number`               |         | Minimum area in square metres (polygons).                                               |
