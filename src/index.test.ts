@@ -1519,6 +1519,180 @@ async function main(): Promise<void> {
   assert.equal(readOpenNow({ properties: {} }), undefined);
   assert.equal(readOpenNow({ feature: { properties: { openNow: false } } }), false);
   assert.equal(readOpenNow(undefined), undefined);
+
+  let geocodeUrl = '';
+  let geocodeAuth: string | null = null;
+  const geocodeOut = await osmFeatures.geocode('Södermalm, Stockholm', {
+    fetchFn: async (input, init) => {
+      const url = toUrl(input);
+      geocodeUrl = `${url.pathname}${url.search}`;
+      geocodeAuth = new Headers(init?.headers).get('Authorization');
+      return new Response(JSON.stringify([
+        {
+          lat: '59.3123782',
+          lon: '18.0697558',
+          display_name: 'Södermalm, Stockholm, Sverige',
+          boundingbox: ['59.3032122', '59.3213931', '18.0260682', '18.1071724'],
+          osm_type: 'relation',
+          osm_id: 2017432,
+        },
+      ]), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  });
+  assert.equal(geocodeOut.status, 'ok');
+  assert.equal(geocodeOut.place?.lat, 59.3123782);
+  assert.equal(geocodeOut.place?.lon, 18.0697558);
+  assert.equal(geocodeOut.place?.bbox, '18.0260682,59.3032122,18.1071724,59.3213931');
+  assert.equal(geocodeOut.place?.label, 'Södermalm, Stockholm, Sverige');
+  assert.equal(geocodeOut.place?.osm_type, 'relation');
+  assert.equal(geocodeOut.place?.osm_id, 2017432);
+  assert.equal(geocodeAuth, 'Bearer demo-key');
+  const geocodeParams = new URL(geocodeUrl, 'https://demo.example.com').searchParams;
+  assert.equal(geocodeParams.get('q'), 'Södermalm, Stockholm');
+  assert.equal(geocodeParams.get('format'), 'json');
+  assert.equal(geocodeParams.get('limit'), '1');
+  assert.equal(new URL(geocodeUrl, 'https://demo.example.com').pathname, '/geocode/nominatim/search');
+
+  let geocodeCalls = 0;
+  const emptyGeocode = await osmFeatures.geocode('  ', {
+    fetchFn: async () => {
+      geocodeCalls += 1;
+      throw new Error('empty query must not call the API');
+    },
+  });
+  assert.equal(geocodeCalls, 0);
+  assert.deepEqual(emptyGeocode, {
+    status: 'no_results',
+    reason: 'Empty query.',
+    place: null,
+  });
+  const noHits = await osmFeatures.geocode('nowhere-that-exists-xyz', {
+    fetchFn: async () => new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  });
+  assert.equal(noHits.status, 'no_results');
+  assert.equal(noHits.place, null);
+  const badHit = await osmFeatures.geocode('Stockholm', {
+    fetchFn: async () => new Response(JSON.stringify([{ display_name: 'Stockholm' }]), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  });
+  assert.deepEqual(badHit, {
+    status: 'no_results',
+    reason: 'Geocoder hit had no lon/lat.',
+    place: null,
+  });
+
+  let reverseUrl = '';
+  const reverseOut = await osmFeatures.geocode_reverse(
+    { lat: 59.325, lon: 18.071 },
+    {
+      fetchFn: async (input) => {
+        reverseUrl = toUrl(input).toString();
+        return new Response(JSON.stringify({
+          lat: '59.325',
+          lon: '18.071',
+          display_name: 'Gamla stan, Stockholm, Sverige',
+          boundingbox: ['59.322', '59.328', '18.063', '18.080'],
+          osm_type: 'relation',
+          osm_id: 1234567,
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    },
+  );
+  assert.equal(reverseOut.status, 'ok');
+  assert.equal(reverseOut.place?.lat, 59.325);
+  assert.equal(reverseOut.place?.lon, 18.071);
+  assert.equal(reverseOut.place?.bbox, '18.063,59.322,18.080,59.328');
+  assert.equal(reverseOut.place?.label, 'Gamla stan, Stockholm, Sverige');
+  assert.equal(reverseOut.place?.osm_type, 'relation');
+  assert.equal(reverseOut.place?.osm_id, 1234567);
+  const reverseParams = new URL(reverseUrl).searchParams;
+  assert.equal(reverseParams.get('lat'), '59.325');
+  assert.equal(reverseParams.get('lon'), '18.071');
+  assert.equal(reverseParams.get('format'), 'json');
+  assert.equal(reverseParams.get('zoom'), null);
+  assert.equal(new URL(reverseUrl).pathname, '/geocode/nominatim/reverse');
+
+  let zoomUrl = '';
+  await osmFeatures.geocode_reverse(
+    { lat: 59.325, lon: 18.071, zoom: 10 },
+    {
+      fetchFn: async (input) => {
+        zoomUrl = toUrl(input).toString();
+        return new Response(JSON.stringify({ error: 'Unable to geocode' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    },
+  );
+  assert.equal(new URL(zoomUrl).searchParams.get('zoom'), '10');
+  let lngZoomUrl = '';
+  await osmFeatures.geocode_reverse(
+    { lat: 59.325, lng: 18.071, zoom: 0 },
+    {
+      fetchFn: async (input) => {
+        lngZoomUrl = toUrl(input).toString();
+        return new Response(JSON.stringify({ error: 'Unable to geocode' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    },
+  );
+  const lngZoomParams = new URL(lngZoomUrl).searchParams;
+  assert.equal(lngZoomParams.get('lon'), '18.071');
+  assert.equal(lngZoomParams.get('zoom'), '0');
+  const reverseMiss = await osmFeatures.geocode_reverse(
+    { lat: 0, lon: -30 },
+    {
+      fetchFn: async () => new Response(JSON.stringify({ error: 'Unable to geocode' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    },
+  );
+  assert.deepEqual(reverseMiss, {
+    status: 'no_results',
+    reason: 'Unable to geocode',
+    place: null,
+  });
+
+  let statusUrl = '';
+  const statusOut = await osmFeatures.geocode_status({
+    fetchFn: async (input) => {
+      statusUrl = toUrl(input).toString();
+      return new Response(JSON.stringify({
+        status: 0,
+        message: 'OK',
+        data_updated: '2026-01-01T00:00:00.000+0000',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  });
+  assert.deepEqual(statusOut, {
+    status: 'ok',
+    message: 'OK',
+    data_updated: '2026-01-01T00:00:00.000+0000',
+  });
+  assert.equal(new URL(statusUrl).pathname, '/geocode/nominatim/status');
+  assert.equal(new URL(statusUrl).searchParams.get('format'), 'json');
+  await assert.rejects(
+    async () => osmFeatures.geocode_status({
+      fetchFn: async () => new Response(
+        JSON.stringify({ status: 700, message: 'Geocoder unavailable' }),
+        { status: 503, headers: { 'content-type': 'application/json' } },
+      ),
+    }),
+    (error: unknown) => {
+      const appError = error as AppError;
+      assert.equal(appError.status, 503);
+      return true;
+    },
+  );
   assert.deepEqual(
     [
       { properties: { openNow: true } },

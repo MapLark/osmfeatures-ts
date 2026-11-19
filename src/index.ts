@@ -1,4 +1,14 @@
 import createHttpError from 'http-errors';
+import {
+  NOMINATIM_REVERSE_PATH,
+  NOMINATIM_SEARCH_PATH,
+  NOMINATIM_STATUS_PATH,
+  geocodeResult,
+  geocodeReverseResult,
+  geocodeStatusResult,
+  type GeocodeResult,
+  type GeocodeStatusResult,
+} from './geocode.js';
 
 type AppError = Error & {
   status?: number;
@@ -325,6 +335,11 @@ export type PlacesDetailsParams = {
   /** ``node`` / ``way`` / ``relation``, or a full ``node/123`` feature id. */
   osmType: string;
   osmId?: number | string;
+};
+
+/** Point to reverse-geocode. Accepts ``lon`` or ``lng``. ``zoom`` is Nominatim detail 0..18 (API default 18). */
+export type GeocodeReverseParams = LonLat & {
+  zoom?: number;
 };
 
 const PLACE_TYPES = new Set(['node', 'way', 'relation']);
@@ -1541,7 +1556,7 @@ export class OSMFeatures {
     fetchFn: typeof fetch,
     sleepFn: (ms: number) => Promise<void>,
     nowFn: () => number,
-  ): Promise<{ body: Record<string, unknown>; meta: OSMFeaturesMeta }> {
+  ): Promise<{ body: unknown; meta: OSMFeaturesMeta }> {
     const url = new URL(`${this.apiBaseUrl}${path}`);
     const entries = query instanceof URLSearchParams ? query.entries() : Object.entries(query);
     for (const [key, value] of entries) {
@@ -1561,8 +1576,7 @@ export class OSMFeatures {
       sleepFn,
       nowFn,
     );
-    const body = (await upstream.json()) as Record<string, unknown>;
-    return { body, meta: metaFromHeaders(upstream.headers, 0) };
+    return { body: await upstream.json(), meta: metaFromHeaders(upstream.headers, 0) };
   }
 
   /** Single HTTP request with retry. Throws on non-OK (same role as Python `_raw_query`). */
@@ -1906,8 +1920,9 @@ export class OSMFeatures {
       dependencies.sleepFn ?? sleep,
       nowFn,
     );
-    this.accountTierCache = { body, expiresAt: nowFn() + ACCOUNT_TIER_CACHE_MS };
-    return { ...body };
+    const record = body as Record<string, unknown>;
+    this.accountTierCache = { body: record, expiresAt: nowFn() + ACCOUNT_TIER_CACHE_MS };
+    return { ...record };
   }
 
   /** This month's unit-budget usage (``GET /v1/usage``). */
@@ -1919,7 +1934,7 @@ export class OSMFeatures {
       dependencies.sleepFn ?? sleep,
       dependencies.nowFn ?? Date.now,
     );
-    return body;
+    return body as Record<string, unknown>;
   }
 
   /**
@@ -2035,7 +2050,7 @@ export class OSMFeatures {
       dependencies.sleepFn ?? sleep,
       dependencies.nowFn ?? Date.now,
     );
-    return body;
+    return body as Record<string, unknown>;
   }
 
   /** Reach polygon along the walk/bike network (``POST /v1/routes/isochrone``). ``units`` is credits charged. */
@@ -2079,8 +2094,90 @@ export class OSMFeatures {
       dependencies.nowFn ?? Date.now,
     );
   }
+
+  /**
+   * Top hit for a place name (``GET /geocode/nominatim/search``).
+   *
+   * Sends ``format=json`` and ``limit=1``. ``place.bbox`` is
+   * ``west,south,east,north`` for ``places_search`` and ``query``.
+   * An empty query is ``no_results`` and does not call the API.
+   * Counted against the monthly geocode allowance, not feature credits.
+   */
+  async geocode(
+    q: string,
+    dependencies: OSMFeaturesDependencies = {},
+  ): Promise<GeocodeResult> {
+    const text = q.trim();
+    if (text === '') {
+      return { status: 'no_results', reason: 'Empty query.', place: null };
+    }
+    const { body } = await this._getJson(
+      NOMINATIM_SEARCH_PATH,
+      { q: text, format: 'json', limit: '1' },
+      dependencies.fetchFn ?? fetch,
+      dependencies.sleepFn ?? sleep,
+      dependencies.nowFn ?? Date.now,
+    );
+    return geocodeResult(body, text);
+  }
+
+  /**
+   * Place at a point (``GET /geocode/nominatim/reverse``).
+   *
+   * Sends ``format=json``. Point is ``lon`` or ``lng``. Omit ``zoom``
+   * for the API default (18). Same ``{status, place}`` shape as
+   * ``geocode``. A Nominatim ``{"error": ...}`` body is ``no_results``.
+   * Counted against the monthly geocode allowance, not feature credits.
+   */
+  async geocode_reverse(
+    params: GeocodeReverseParams,
+    dependencies: OSMFeaturesDependencies = {},
+  ): Promise<GeocodeResult> {
+    const { lat, lon } = lonlat(params);
+    const query: Record<string, string> = {
+      lat: String(lat),
+      lon: String(lon),
+      format: 'json',
+    };
+    if (params.zoom != null) {
+      query['zoom'] = String(params.zoom);
+    }
+    const { body } = await this._getJson(
+      NOMINATIM_REVERSE_PATH,
+      query,
+      dependencies.fetchFn ?? fetch,
+      dependencies.sleepFn ?? sleep,
+      dependencies.nowFn ?? Date.now,
+    );
+    return geocodeReverseResult(body, `${lat},${lon}`);
+  }
+
+  /**
+   * Geocoder health (``GET /geocode/nominatim/status?format=json``).
+   *
+   * ``{"status": "ok", "message": "OK", "data_updated": ...}`` when the
+   * geocoder is up. HTTP 503 throws. Per-second token only; not counted
+   * against the monthly geocode allowance.
+   */
+  async geocode_status(
+    dependencies: OSMFeaturesDependencies = {},
+  ): Promise<GeocodeStatusResult> {
+    const { body } = await this._getJson(
+      NOMINATIM_STATUS_PATH,
+      { format: 'json' },
+      dependencies.fetchFn ?? fetch,
+      dependencies.sleepFn ?? sleep,
+      dependencies.nowFn ?? Date.now,
+    );
+    return geocodeStatusResult(body);
+  }
 }
 
+export type {
+  GeocodePlace,
+  GeocodeResult,
+  GeocodeStatusResult,
+} from './geocode.js';
 export * from './geojson-feature.js';
 export * from './geometry.js';
 export * from './nearest.js';

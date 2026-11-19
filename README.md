@@ -2,7 +2,7 @@
 
 npm package for the [MapLark OSM Features API](https://maplark.com). Fetch OpenStreetMap buildings, roads, parks, and POIs as GeoJSON, FlatGeobuf, GeoParquet, or CSV from Node.js or the browser without standing up Overpass or converting extracts by hand. Simply search by tag and bounding box or location + radius. The API keeps OSM semantics intact, like node, way, relation, and returns GeoJSON Features you can feed straight into Leaflet, MapLibre, OpenLayers, or any geospatial toolchain. Use this lib to build geospatial apps on OSM easily without hitting rate limits or setting up complex and expensive infrastructure yourself.
 
-The backend is dedicated PostGIS, not the public Overpass endpoint, with API keys and rate limits so map tiles and POI queries stay fast under load. This SDK also covers local-search and mobility: amenity lookup, OSM opening hours, and walk or bicycle routing.
+The backend is dedicated PostGIS, not the public Overpass endpoint, with API keys and rate limits so map tiles and POI queries stay fast under load. This SDK also covers geocoding, local search, and mobility: Nominatim place lookup, amenity search, OSM opening hours, and walk or bicycle routing.
 
 ## Contents
 
@@ -14,6 +14,7 @@ The backend is dedicated PostGIS, not the public Overpass endpoint, with API key
   - [density](#density)
   - [usage](#usage)
 - [Places and routes](#places-and-routes)
+  - [Geocode](#geocode)
   - [Places search](#places-search)
   - [Nearby](#nearby-ranked-from-a-point)
   - [Place details](#place-details)
@@ -231,6 +232,28 @@ console.log(usage.tier, usage.usage_this_month, usage.remaining_this_month);
 `query()` is the raw OSM layer: footprints, highways, park polygons, any tag and geometry class. Places and routes sit on the same planet extract but answer product questions: amenities in a box, ranked POIs from a pin, opening hours, walk/bike isochrones, and multi-stop paths. You supply tags, extent, time, and `WALK` or `BICYCLE`. The API returns coordinates, `openNow`, distances, and network geometry.
 
 Unset fields are omitted so server defaults apply (`places_search` limit 100, `places_nearby` radius 1000 m and limit 100, `loop` true). HTTP docs: [maplark.com/developer](https://maplark.com/developer).
+
+### Geocode
+
+Nominatim search, reverse, and status. Nominatim's `boundingbox` (`[south, north, west, east]`) is remapped to MapLark `west,south,east,north` for `places_search` and `query`. Search and reverse count against the monthly geocode allowance, not feature credits. `geocode_status` is a health check (per-second token only).
+
+`geocode()` is the top search hit (`GET /geocode/nominatim/search` with `format=json` and `limit=1`):
+
+```ts
+const found = await client.geocode('Södermalm, Stockholm');
+const bbox = found.place?.bbox;
+// { status: 'ok', place: { label, lon, lat, bbox, osm_type, osm_id } }
+// or { status: 'no_results', reason, place: null }
+```
+
+`geocode_reverse({ lat, lon })` is the place at a point (`GET /geocode/nominatim/reverse` with `format=json`). `lon` or `lng`. Optional `zoom` is Nominatim detail 0..18 (API default 18). Same `{ status, place }` shape; no hit is `no_results`.
+
+```ts
+const at = await client.geocode_reverse({ lat: 59.325, lon: 18.071 });
+console.log(at.place?.label, at.place?.bbox);
+```
+
+`geocode_status()` is geocoder health (`GET /geocode/nominatim/status?format=json`): `{ status: 'ok', message: 'OK', data_updated }`. HTTP 503 throws.
 
 ### Places search
 
