@@ -13,6 +13,7 @@ The backend is dedicated PostGIS, not the public Overpass endpoint, with API key
   - [count](#count)
   - [density](#density)
   - [usage](#usage)
+  - [tiers](#tiers)
 - [Places and routes](#places-and-routes)
   - [Geocode](#geocode)
   - [Places search](#places-search)
@@ -149,7 +150,7 @@ Output format, tiling, and budget.
 | --------------- | ---------------------------------------------- |
 | `returned`      | Features in the merged result.                 |
 | `has_more`      | `true` when the tile was truncated (`X-Has-More`). |
-| `units_charged` | Usage when present. After `bboxTiles` / `autoSplit`, the sum of the feature tiles. |
+| `response_headers` | Upstream headers (`X-Usage-Credits-Charged` when billed; summed across tiles after `bboxTiles` / `autoSplit`). |
 
 
 
@@ -220,11 +221,19 @@ console.log(bins.total, bins.features.length, bins.truncated);
 
 ## `usage`
 
-This month's unit-budget usage via `GET /v1/usage`.
+This month's credit usage via `GET /v1/usage`.
 
 ```ts
 const usage = await client.usage();
-console.log(usage.tier, usage.usage_this_month, usage.remaining_this_month);
+console.log(usage.tier, usage.credits_this_month, usage.credits_per_month);
+```
+
+## `tiers`
+
+Plan catalog via `GET /v1/tiers`: price, credits, request rates and limits per tier (`free`, `starter`, `pro`, `business`, `enterprise`). The endpoint is public.
+
+```ts
+const { tiers } = await client.tiers();
 ```
 
 ## Places and routes

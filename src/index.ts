@@ -14,7 +14,7 @@ type AppError = Error & {
   status?: number;
   code?: string;
   subtype?: string;
-  units?: number;
+  credits?: number;
   upstreamStatus?: number;
   upstreamDetail?: string;
   tiles?: number;
@@ -25,7 +25,7 @@ type AppError = Error & {
 type UpstreamErrorBody = {
   detail?: string;
   subtype?: string;
-  units?: number;
+  credits?: number;
 };
 
 /** Response metadata (not part of GeoJSON body). */
@@ -33,7 +33,7 @@ export type OSMFeaturesMeta = {
   returned: number;
   /** True when the tile was truncated (``X-Has-More``). */
   has_more: boolean;
-  /** Upstream HTTP response headers (includes ``X-Usage-Units-Charged`` when billed). */
+  /** Upstream HTTP response headers (includes ``X-Usage-Credits-Charged`` when billed). */
   response_headers?: Record<string, string>;
 };
 
@@ -1184,7 +1184,7 @@ function dedupeFeatures(features: unknown[]): unknown[] {
   return deduped;
 }
 
-const PLACE_SUM_META_KEYS = ['units', 'input_count', 'kept_count', 'hours_parsed'] as const;
+const PLACE_SUM_META_KEYS = ['credits', 'input_count', 'kept_count', 'hours_parsed'] as const;
 
 function mergeFeaturesById(lists: unknown[][]): unknown[] {
   const seen = new Set<string>();
@@ -1261,10 +1261,10 @@ async function readUpstreamError(upstream: globalThis.Response): Promise<Upstrea
       const body = JSON.parse(rawBody) as Record<string, unknown>;
       const detail = typeof body.detail === 'string' ? body.detail : rawBody;
       const subtype = typeof body.subtype === 'string' ? body.subtype : undefined;
-      const units = typeof body.units === 'number' && Number.isFinite(body.units)
-        ? body.units
+      const credits = typeof body.credits === 'number' && Number.isFinite(body.credits)
+        ? body.credits
         : undefined;
-      return { detail, subtype, units };
+      return { detail, subtype, credits };
     } catch {
       return { detail: rawBody };
     }
@@ -1281,8 +1281,8 @@ function throwParsedUpstreamError(status: number, parsed: UpstreamErrorBody): ne
   const err = appError(status, 'upstream_status', detail, subtype);
   err.upstreamStatus = status;
   err.upstreamDetail = parsed.detail;
-  if (parsed.units != null) {
-    err.units = parsed.units;
+  if (parsed.credits != null) {
+    err.credits = parsed.credits;
   }
   throw err;
 }
@@ -1925,7 +1925,7 @@ export class OSMFeatures {
     return { ...record };
   }
 
-  /** This month's unit-budget usage (``GET /v1/usage``). */
+  /** This month's credit usage (``GET /v1/usage``). */
   async usage(dependencies: OSMFeaturesDependencies = {}): Promise<Record<string, unknown>> {
     const { body } = await this._getJson(
       '/v1/usage',
@@ -1937,11 +1937,23 @@ export class OSMFeatures {
     return body as Record<string, unknown>;
   }
 
+  /** Public plan catalog (``GET /v1/tiers``): price, credits and limits per tier. */
+  async tiers(dependencies: OSMFeaturesDependencies = {}): Promise<Record<string, unknown>> {
+    const { body } = await this._getJson(
+      '/v1/tiers',
+      {},
+      dependencies.fetchFn ?? fetch,
+      dependencies.sleepFn ?? sleep,
+      dependencies.nowFn ?? Date.now,
+    );
+    return body as Record<string, unknown>;
+  }
+
   /**
    * Find places in a bbox or radius (``POST /v1/places/search``).
    * Features have ``properties.openNow`` when hours are known.
-   * ``metadata.units`` is credits charged. After ``bboxTiles`` / ``autoSplit``,
-   * ``units`` is the sum of the search tiles.
+   * ``metadata.credits`` is credits charged. After ``bboxTiles`` / ``autoSplit``,
+   * ``credits`` is the sum of the search tiles.
    *
    * Places are nodes plus polygon POIs. There is no ``type`` filter (use
    * ``query()`` for OSM element type).
@@ -2023,7 +2035,7 @@ export class OSMFeatures {
     return mergePlaceCollections(payloads);
   }
 
-  /** Nearest places from a point (``POST /v1/places/nearby``). Nodes plus polygon POIs; no ``type`` filter. Features have ``properties.openNow`` when hours are known. ``units`` is credits charged. */
+  /** Nearest places from a point (``POST /v1/places/nearby``). Nodes plus polygon POIs; no ``type`` filter. Features have ``properties.openNow`` when hours are known. ``credits`` is credits charged. */
   async places_nearby(
     params: PlacesNearbyParams,
     dependencies: OSMFeaturesDependencies = {},
@@ -2037,7 +2049,7 @@ export class OSMFeatures {
     );
   }
 
-  /** One place by OSM id (``GET /v1/places/{osm_type}/{osm_id}``). Feature has ``properties.openNow`` when hours are known. ``units`` is credits charged. */
+  /** One place by OSM id (``GET /v1/places/{osm_type}/{osm_id}``). Feature has ``properties.openNow`` when hours are known. ``credits`` is credits charged. */
   async places_details(
     params: PlacesDetailsParams,
     dependencies: OSMFeaturesDependencies = {},
@@ -2053,7 +2065,7 @@ export class OSMFeatures {
     return body as Record<string, unknown>;
   }
 
-  /** Reach polygon along the walk/bike network (``POST /v1/routes/isochrone``). ``units`` is credits charged. */
+  /** Reach polygon along the walk/bike network (``POST /v1/routes/isochrone``). ``credits`` is credits charged. */
   async routes_isochrone(
     params: RoutesIsochroneParams,
     dependencies: OSMFeaturesDependencies = {},
@@ -2067,7 +2079,7 @@ export class OSMFeatures {
     );
   }
 
-  /** Given-order walk/bike path (``POST /v1/routes/path``). ``units`` is credits charged. */
+  /** Given-order walk/bike path (``POST /v1/routes/path``). ``credits`` is credits charged. */
   async routes_path(
     params: RoutesPathParams,
     dependencies: OSMFeaturesDependencies = {},
@@ -2081,7 +2093,7 @@ export class OSMFeatures {
     );
   }
 
-  /** TSP walk/bike tour from ``start`` (``POST /v1/routes/optimized_path``). ``loop`` returns to start. ``units`` is credits charged. */
+  /** TSP walk/bike tour from ``start`` (``POST /v1/routes/optimized_path``). ``loop`` returns to start. ``credits`` is credits charged. */
   async routes_optimized_path(
     params: RoutesOptimizedPathParams,
     dependencies: OSMFeaturesDependencies = {},

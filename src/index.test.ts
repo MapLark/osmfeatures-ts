@@ -28,7 +28,7 @@ type AppError = Error & {
   status?: number;
   code?: string;
   subtype?: string;
-  units?: number;
+  credits?: number;
   upstreamStatus?: number;
   upstreamDetail?: string;
 };
@@ -72,20 +72,20 @@ function jsonResponse(payload: OSMGeoJSONPayload, init: { status?: number; heade
   });
 }
 
-function resultHeaders(featureCount: number, unitsCharged?: number): HeadersInit {
+function resultHeaders(featureCount: number, creditsCharged?: number): HeadersInit {
   const headers: Record<string, string> = {
     'X-Returned': String(featureCount),
   };
-  if (unitsCharged != null) {
-    headers['X-Usage-Units-Charged'] = String(unitsCharged);
+  if (creditsCharged != null) {
+    headers['X-Usage-Credits-Charged'] = String(creditsCharged);
   }
   return headers;
 }
 
-function geojsonPage(features: unknown[], unitsCharged?: number): Response {
+function geojsonPage(features: unknown[], creditsCharged?: number): Response {
   return jsonResponse(
     { type: 'FeatureCollection', features },
-    { headers: resultHeaders(features.length, unitsCharged) },
+    { headers: resultHeaders(features.length, creditsCharged) },
   );
 }
 
@@ -579,13 +579,13 @@ async function main(): Promise<void> {
             total: 4,
             truncated: false,
           }),
-          { status: 200, headers: { 'content-type': 'application/json', 'X-Usage-Units-Charged': '11' } },
+          { status: 200, headers: { 'content-type': 'application/json', 'X-Usage-Credits-Charged': '11' } },
         );
       },
     },
   );
   assert.equal(densityOut.total, 4);
-  assert.equal(densityOut.response_headers?.['x-usage-units-charged'], '11');
+  assert.equal(densityOut.response_headers?.['x-usage-credits-charged'], '11');
   assert.equal(densityOut.features[0]?.properties.count, 4);
   assert.equal(densityOut.features[0]?.geometry.type, 'Point');
   assert.equal('id' in (densityOut.features[0] ?? {}), false);
@@ -633,7 +633,7 @@ async function main(): Promise<void> {
     },
   );
   assert.ok(!(billed.data instanceof ArrayBuffer));
-  assert.equal(billed.meta.response_headers?.['x-usage-units-charged'], '42');
+  assert.equal(billed.meta.response_headers?.['x-usage-credits-charged'], '42');
 
   const retrySleeps: number[] = [];
   const retryResponses = [
@@ -664,7 +664,7 @@ async function main(): Promise<void> {
         error: 'too_many_requests',
         subtype: 'rate_limit_monthly',
         detail: 'Need 50 credits; 1 remaining this month.',
-        units: 50,
+        credits: 50,
       }),
       { status: 429, headers: { 'content-type': 'application/json' } },
     ),
@@ -687,7 +687,7 @@ async function main(): Promise<void> {
       const appError = error as AppError;
       assert.equal(appError.status, 429);
       assert.equal(appError.subtype, 'rate_limit_monthly');
-      assert.equal(appError.units, 50);
+      assert.equal(appError.credits, 50);
       assert.equal(appError.upstreamDetail, 'Need 50 credits; 1 remaining this month.');
       assert.equal(monthlyResponses.length, 1);
       return true;
@@ -1069,7 +1069,7 @@ async function main(): Promise<void> {
   assert.deepEqual(new Uint8Array(binary.data), new Uint8Array([0x66, 0x67, 0x62, 0x01]));
   assert.equal(binary.meta.returned, 2);
   assert.equal(binary.meta.has_more, false);
-  assert.equal(binary.meta.response_headers?.['x-usage-units-charged'], '7');
+  assert.equal(binary.meta.response_headers?.['x-usage-credits-charged'], '7');
 
   await assert.rejects(
     async () => osmFeatures.query({
@@ -1107,7 +1107,7 @@ async function main(): Promise<void> {
           JSON.stringify({
             type: 'FeatureCollection',
             features: [],
-            metadata: { units: 1, evaluated_at: '2026-08-10T16:00:00Z' },
+            metadata: { credits: 1, evaluated_at: '2026-08-10T16:00:00Z' },
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
@@ -1115,7 +1115,7 @@ async function main(): Promise<void> {
     },
   );
   assert.equal(searchOut['type'], 'FeatureCollection');
-  assert.equal((searchOut['metadata'] as { units: number }).units, 1);
+  assert.equal((searchOut['metadata'] as { credits: number }).credits, 1);
   assert.equal(searchUrl, '/v1/places/search');
   assert.deepEqual(searchPaths, ['/v1/places/search']);
   assert.deepEqual(searchBody?.['location'], { lat: 59.316, lng: 18.075 });
@@ -1152,12 +1152,12 @@ async function main(): Promise<void> {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         placeTileBodies.push(body);
         const id = body['bbox'] === placeTiles[0] ? 'node/1' : 'node/2';
-        const units = id === 'node/1' ? 2 : 7;
+        const credits = id === 'node/1' ? 2 : 7;
         return new Response(JSON.stringify({
           type: 'FeatureCollection',
           features: [{ type: 'Feature', id, geometry: null, properties: {} }],
           metadata: {
-            units,
+            credits,
             evaluated_at: id === 'node/1' ? '2026-08-10T16:00:00Z' : '2026-08-10T16:00:01Z',
           },
         }), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -1170,7 +1170,7 @@ async function main(): Promise<void> {
   );
   assert.deepEqual(placeTileBodies.map((body) => body['bbox']), placeTiles);
   assert.equal('bboxTiles' in (placeTileBodies[0] ?? {}), false);
-  assert.equal((tiledPlaces['metadata'] as { units: number }).units, 9);
+  assert.equal((tiledPlaces['metadata'] as { credits: number }).credits, 9);
   assert.equal(
     (tiledPlaces['metadata'] as { evaluated_at: string }).evaluated_at,
     '2026-08-10T16:00:00Z',
@@ -1234,7 +1234,7 @@ async function main(): Promise<void> {
         return new Response(JSON.stringify({
           type: 'FeatureCollection',
           features: [{ type: 'Feature', id: `node/${areaSearchBboxes.length}`, geometry: null, properties: {} }],
-          metadata: { units: 1 },
+          metadata: { credits: 1 },
         }), { status: 200, headers: { 'content-type': 'application/json' } });
       },
     },
@@ -1352,14 +1352,14 @@ async function main(): Promise<void> {
         nearbyUrl = toUrl(input).pathname;
         nearbyBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         return new Response(
-          JSON.stringify({ status: 'ok', items: [], units: 2 }),
+          JSON.stringify({ status: 'ok', items: [], credits: 2 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       },
     },
   );
   assert.equal(nearbyOut['status'], 'ok');
-  assert.equal(nearbyOut['units'], 2);
+  assert.equal(nearbyOut['credits'], 2);
   assert.equal(nearbyUrl, '/v1/places/nearby');
   assert.equal(nearbyBody?.['openNow'], true);
   assert.equal(nearbyBody?.['asOf'], '2026-08-10T18:00:00+02:00');
@@ -1374,14 +1374,14 @@ async function main(): Promise<void> {
       fetchFn: async (input) => {
         detailsUrl = toUrl(input).pathname;
         return new Response(
-          JSON.stringify({ status: 'ok', feature: { id: 'node/123' }, units: 1 }),
+          JSON.stringify({ status: 'ok', feature: { id: 'node/123' }, credits: 1 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       },
     },
   );
   assert.equal(detailsOut['status'], 'ok');
-  assert.equal(detailsOut['units'], 1);
+  assert.equal(detailsOut['credits'], 1);
   assert.equal(detailsUrl, '/v1/places/node/123');
 
   await assert.rejects(
@@ -1399,13 +1399,26 @@ async function main(): Promise<void> {
     fetchFn: async (input) => {
       usageUrl = toUrl(input).pathname;
       return new Response(
-        JSON.stringify({ tier: 'standard', usage_this_month: 1 }),
+        JSON.stringify({ tier: 'standard', credits_this_month: 1 }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     },
   });
   assert.equal(usageOut['tier'], 'standard');
   assert.equal(usageUrl, '/v1/usage');
+
+  let tiersUrl = '';
+  const tiersOut = await osmFeatures.tiers({
+    fetchFn: async (input) => {
+      tiersUrl = toUrl(input).pathname;
+      return new Response(
+        JSON.stringify({ tiers: [{ id: 'free', credits_per_month: 16000 }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    },
+  });
+  assert.deepEqual(tiersOut['tiers'], [{ id: 'free', credits_per_month: 16000 }]);
+  assert.equal(tiersUrl, '/v1/tiers');
 
   const tierClient = freshClient();
   let tierNow = 1_000_000;
@@ -1444,14 +1457,14 @@ async function main(): Promise<void> {
         isoUrl = toUrl(input).pathname;
         isoBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         return new Response(
-          JSON.stringify({ status: 'ok', geometry: { type: 'Polygon', coordinates: [] }, units: 4 }),
+          JSON.stringify({ status: 'ok', geometry: { type: 'Polygon', coordinates: [] }, credits: 4 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       },
     },
   );
   assert.equal(isoOut['status'], 'ok');
-  assert.equal(isoOut['units'], 4);
+  assert.equal(isoOut['credits'], 4);
   assert.equal(isoUrl, '/v1/routes/isochrone');
   assert.deepEqual(isoBody?.['origin'], { lon: 18.075, lat: 59.316 });
   assert.equal(isoBody?.['max_distance_m'], 500);
@@ -1468,14 +1481,14 @@ async function main(): Promise<void> {
         pathUrl = toUrl(input).pathname;
         pathBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         return new Response(
-          JSON.stringify({ status: 'ok', geometry: { type: 'LineString', coordinates: [] }, units: 6 }),
+          JSON.stringify({ status: 'ok', geometry: { type: 'LineString', coordinates: [] }, credits: 6 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       },
     },
   );
   assert.equal(pathOut['status'], 'ok');
-  assert.equal(pathOut['units'], 6);
+  assert.equal(pathOut['credits'], 6);
   assert.equal(pathUrl, '/v1/routes/path');
   assert.deepEqual(pathBody?.['stops'], [{ lon: 18.075, lat: 59.316 }, { lon: 18.08, lat: 59.318 }]);
   assert.equal('travelMode' in (pathBody ?? {}), false);
@@ -1494,14 +1507,14 @@ async function main(): Promise<void> {
         optUrl = toUrl(input).pathname;
         optBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         return new Response(
-          JSON.stringify({ status: 'ok', units: 8 }),
+          JSON.stringify({ status: 'ok', credits: 8 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       },
     },
   );
   assert.equal(optOut['status'], 'ok');
-  assert.equal(optOut['units'], 8);
+  assert.equal(optOut['credits'], 8);
   assert.equal(optUrl, '/v1/routes/optimized_path');
   assert.deepEqual(optBody?.['start'], { lon: 18.075, lat: 59.316 });
   assert.deepEqual(optBody?.['stops'], [{ lon: 18.08, lat: 59.318 }]);
