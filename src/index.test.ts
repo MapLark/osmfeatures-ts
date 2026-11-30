@@ -1412,12 +1412,12 @@ async function main(): Promise<void> {
     fetchFn: async (input) => {
       tiersUrl = toUrl(input).pathname;
       return new Response(
-        JSON.stringify({ tiers: [{ id: 'free', credits_per_month: 16000 }] }),
+        JSON.stringify({ tiers: [{ id: 'free', credits_per_month: 18000 }] }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     },
   });
-  assert.deepEqual(tiersOut['tiers'], [{ id: 'free', credits_per_month: 16000 }]);
+  assert.deepEqual(tiersOut['tiers'], [{ id: 'free', credits_per_month: 18000 }]);
   assert.equal(tiersUrl, '/v1/tiers');
 
   const tierClient = freshClient();
