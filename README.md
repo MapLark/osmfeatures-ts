@@ -139,6 +139,7 @@ Output format, tiling, and budget.
 | `bboxTiles`            | `number`        | `1`                    | Split `bbox` into this many tiles (must be a power of 2: `1`, `2`, `4`, `8`, …). Use when a bbox exceeds your tier area cap.                                              |
 | `autoSplit`            | `boolean`       | `false`                | Count first, then fetch. Jumps to a power-of-2 grid when matches exceed the key's `max_limit`. Caps at 32 tiles. `splitUntilFit` is a deprecated alias.                |
 | `timeout`              | `number | null` | `60`                   | Wall-clock seconds for this call. Pass `null` for no cap.                                                                                                                 |
+| `serverTimeout`        | `number`        | plan timeout           | Seconds the API may spend on each request. A value above your plan timeout is HTTP 400 `timeout_exceeds_tier`. Also on `count`, `density`, places and routes. |
 | `zoom`                 | `number`  |                        | Map zoom hint (used by presets / server-side simplification policies).                                                                                                    |
 
 

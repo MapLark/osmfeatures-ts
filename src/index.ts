@@ -119,6 +119,12 @@ export type OSMFeaturesLayer = {
 
 /** Flat query params (same idea as Python `query(**params)`). */
 export type OSMFeaturesParams = OSMFeaturesLayer & {
+  /**
+   * Seconds the API may spend on each request before stopping it (HTTP 400
+   * `query_timeout`, billed for its time). Omit for the plan timeout; a value
+   * above it is HTTP 400 `timeout_exceeds_tier`.
+   */
+  serverTimeout?: number;
   zoom?: number;
   /** Point for a radius search as `lat,lng`. Requires `radius`. */
   location?: string;
@@ -161,6 +167,8 @@ export type OSMFeaturesParams = OSMFeaturesLayer & {
 
 /** `GET /v2/osm_features/count`. Same filters as `query` except geometry extras. */
 export type OSMFeaturesCountParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   /** Tag key to group on. Omit for a scalar total (`groups` is empty). */
   groupBy?: string;
   bbox?: string;
@@ -193,6 +201,8 @@ export type OSMCountResponse = {
 
 /** `GET /v2/osm_features/density`. Same filters as `count` except no `groupBy`. */
 export type OSMFeaturesDensityParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   /** Grid cell size in degrees. Omit for the API default (0.1). */
   cellDeg?: number;
   bbox?: string;
@@ -237,6 +247,8 @@ export type LonLat = { lat: number } & ({ lon: number } | { lng: number });
 export type RouteTravelMode = 'WALK' | 'BICYCLE';
 
 export type RoutesIsochroneParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   origin: LonLat;
   maxDistanceM?: number;
   durationS?: number;
@@ -245,12 +257,16 @@ export type RoutesIsochroneParams = {
 };
 
 export type RoutesPathParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   stops: LonLat[];
   searchBufferM?: number;
   travelMode?: RouteTravelMode;
 };
 
 export type RoutesOptimizedPathParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   start: LonLat;
   stops: LonLat[];
   searchBufferM?: number;
@@ -259,6 +275,8 @@ export type RoutesOptimizedPathParams = {
 };
 
 export type PlacesSearchParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   bbox?: string;
   location?: LonLat;
   radius?: number;
@@ -279,6 +297,8 @@ export type PlacesSearchParams = {
 };
 
 export type PlacesNearbyParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   location: LonLat;
   radius?: number;
   /** Repeated values AND; `|` inside one value is OR. See {@link OSMFeaturesTags}. */
@@ -332,6 +352,8 @@ export function readOpenNow(feature: PlaceFeatureLike | undefined): boolean | un
 }
 
 export type PlacesDetailsParams = {
+  /** Seconds the API may spend on each request. Omit for the plan timeout. */
+  serverTimeout?: number;
   /** ``node`` / ``way`` / ``relation``, or a full ``node/123`` feature id. */
   osmType: string;
   osmId?: number | string;
@@ -922,6 +944,7 @@ export function around_to_bbox(lon: number, lat: number, radiusM: number): strin
 }
 
 type RawQueryParams = {
+  serverTimeout?: number;
   bbox?: string;
   /** v3 tile size (omit for API default, max 1000000) or count histogram bucket cap. */
   limit?: number;
@@ -1015,7 +1038,15 @@ function buildFeaturesQuery(params: RawQueryParams): URLSearchParams {
   }
   const tags = tagValue(params.tags);
   if (tags) query.set('tags', tags);
+  if (params.serverTimeout != null) {
+    query.set('timeout', String(params.serverTimeout));
+  }
   return query;
+}
+
+/** Adds the API's `timeout` query parameter to a path. */
+function withServerTimeout(path: string, serverTimeout: number | undefined): string {
+  return serverTimeout == null ? path : `${path}?timeout=${serverTimeout}`;
 }
 
 function lonlat(point: LonLat): { lon: number; lat: number } {
@@ -1344,6 +1375,7 @@ export class OSMFeatures {
       members: optionalBoolean(q, 'members'),
       clipGeometry: optionalBoolean(q, 'clipGeometry') ?? optionalBoolean(q, 'clip_geometry'),
       accept: optionalString(q, 'accept'),
+      serverTimeout: optionalNumber(q, 'server_timeout') ?? optionalNumber(q, 'serverTimeout'),
       autoSplit: optionalBoolean(q, 'auto_split') ?? optionalBoolean(q, 'autoSplit'),
       splitUntilFit: optionalBoolean(q, 'split_until_fit') ?? optionalBoolean(q, 'splitUntilFit'),
     };
@@ -1408,6 +1440,8 @@ export class OSMFeatures {
     if (maxAreaM2 != null) params.maxAreaM2 = maxAreaM2;
     const disableBudgetWarning = optionalBoolean(q, 'disable_budget_warning');
     if (disableBudgetWarning) params.disableBudgetWarning = true;
+    const serverTimeout = optionalNumber(q, 'server_timeout') ?? optionalNumber(q, 'serverTimeout');
+    if (serverTimeout != null) params.serverTimeout = serverTimeout;
     return params;
   }
 
@@ -1448,6 +1482,8 @@ export class OSMFeatures {
     if (maxAreaM2 != null) params.maxAreaM2 = maxAreaM2;
     const disableBudgetWarning = optionalBoolean(q, 'disable_budget_warning');
     if (disableBudgetWarning) params.disableBudgetWarning = true;
+    const serverTimeout = optionalNumber(q, 'server_timeout') ?? optionalNumber(q, 'serverTimeout');
+    if (serverTimeout != null) params.serverTimeout = serverTimeout;
     return params;
   }
 
@@ -1664,6 +1700,7 @@ export class OSMFeatures {
       autoSplit: autoSplitParam = false,
       splitUntilFit,
       timeout = DEFAULT_QUERY_TIMEOUT_S,
+      serverTimeout,
       limit,
     } = params;
     const autoSplit = foldAutoSplit(autoSplitParam, splitUntilFit);
@@ -1694,6 +1731,7 @@ export class OSMFeatures {
       members,
       clipGeometry,
       accept,
+      serverTimeout,
     };
 
     if (!isGeojsonAccept(accept)) {
@@ -1780,6 +1818,7 @@ export class OSMFeatures {
       const way = wayShape ?? shape;
       if (way != null) stat.wayShape = way;
       if (disableBudgetWarning) stat.disableBudgetWarning = true;
+      if (serverTimeout != null) stat.serverTimeout = serverTimeout;
       const body = await this.count(stat, { fetchFn, sleepFn, nowFn });
       if (typeof body.total !== 'number' || !Number.isFinite(body.total)) {
         throw new Error('count response must include total');
@@ -1852,6 +1891,7 @@ export class OSMFeatures {
         minAreaM2: params.minAreaM2,
         maxAreaM2: params.maxAreaM2,
         disableBudgetWarning: params.disableBudgetWarning,
+        serverTimeout: params.serverTimeout,
       }),
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
@@ -1891,6 +1931,7 @@ export class OSMFeatures {
         minAreaM2: params.minAreaM2,
         maxAreaM2: params.maxAreaM2,
         disableBudgetWarning: params.disableBudgetWarning,
+        serverTimeout: params.serverTimeout,
       }),
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
@@ -1982,7 +2023,13 @@ export class OSMFeatures {
       throw new Error('autoSplit only applies to bbox search, not location+radius');
     }
     if (bboxTiles === 1 && !autoSplit) {
-      return this._postJson('/v1/places/search', placesSearchBody(params), fetchFn, sleepFn, nowFn);
+      return this._postJson(
+        withServerTimeout('/v1/places/search', params.serverTimeout),
+        placesSearchBody(params),
+        fetchFn,
+        sleepFn,
+        nowFn,
+      );
     }
 
     const bbox = params.bbox;
@@ -2001,7 +2048,7 @@ export class OSMFeatures {
 
     const fetchTile = (tile: string): Promise<Record<string, unknown>> =>
       this._postJson(
-        '/v1/places/search',
+        withServerTimeout('/v1/places/search', params.serverTimeout),
         placesSearchBody({ ...params, bbox: tile }),
         fetchFn,
         sleepFn,
@@ -2011,6 +2058,7 @@ export class OSMFeatures {
     const matchCount = async (tile: string): Promise<number> => {
       const stat: OSMFeaturesCountParams = { bbox: tile, wayShape: 'polygon' };
       if (countTags.length > 0) stat.tags = countTags;
+      if (params.serverTimeout != null) stat.serverTimeout = params.serverTimeout;
       const body = await this.count(stat, { fetchFn, sleepFn, nowFn });
       if (typeof body.total !== 'number' || !Number.isFinite(body.total)) {
         throw new Error('count response must include total');
@@ -2041,7 +2089,7 @@ export class OSMFeatures {
     dependencies: OSMFeaturesDependencies = {},
   ): Promise<Record<string, unknown>> {
     return this._postJson(
-      '/v1/places/nearby',
+      withServerTimeout('/v1/places/nearby', params.serverTimeout),
       placesNearbyBody(params),
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
@@ -2056,7 +2104,7 @@ export class OSMFeatures {
   ): Promise<Record<string, unknown>> {
     const { osmType, osmId } = parsePlaceRef(params.osmType, params.osmId);
     const { body } = await this._getJson(
-      `/v1/places/${osmType}/${osmId}`,
+      withServerTimeout(`/v1/places/${osmType}/${osmId}`, params.serverTimeout),
       {},
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
@@ -2071,7 +2119,7 @@ export class OSMFeatures {
     dependencies: OSMFeaturesDependencies = {},
   ): Promise<Record<string, unknown>> {
     return this._postJson(
-      '/v1/routes/isochrone',
+      withServerTimeout('/v1/routes/isochrone', params.serverTimeout),
       routesIsochroneBody(params),
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
@@ -2085,7 +2133,7 @@ export class OSMFeatures {
     dependencies: OSMFeaturesDependencies = {},
   ): Promise<Record<string, unknown>> {
     return this._postJson(
-      '/v1/routes/path',
+      withServerTimeout('/v1/routes/path', params.serverTimeout),
       routesPathBody(params),
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
@@ -2099,7 +2147,7 @@ export class OSMFeatures {
     dependencies: OSMFeaturesDependencies = {},
   ): Promise<Record<string, unknown>> {
     return this._postJson(
-      '/v1/routes/optimized_path',
+      withServerTimeout('/v1/routes/optimized_path', params.serverTimeout),
       routesOptimizedPathBody(params),
       dependencies.fetchFn ?? fetch,
       dependencies.sleepFn ?? sleep,
